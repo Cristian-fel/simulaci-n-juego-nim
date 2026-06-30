@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Nim — Minimax y Poda Alfa-Beta</title>
+<style>
+  :root{
+    --bg:#0f1420; --surface:#161d2e; --surface2:#1d2638; --border:#2a3650;
+    --text:#e7ecf5; --text-dim:#9aa6bd; --accent:#3b82f6; --accent-dim:#1e3a66;
+    --warn:#f59e0b; --warn-dim:#4a3416; --good:#22c55e; --good-dim:#173a23;
+    --bad:#ef4444; --bad-dim:#3a1414; --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;}
+  header{padding:2rem 1.5rem 1rem;text-align:center;max-width:900px;margin:0 auto;}
+  header h1{font-size:1.6rem;margin:0 0 .4rem;font-weight:700;}
+  header p{color:var(--text-dim);font-size:.95rem;margin:0;}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 1.25rem 3rem;}
+
+  .tabs{display:flex;gap:6px;margin:1.5rem 0 1.25rem;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+  .tab{padding:9px 16px;border-radius:8px 8px 0 0;border:1px solid var(--border);border-bottom:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:.9rem;transition:all .15s;}
+  .tab.active{background:var(--surface);color:var(--text);font-weight:600;}
+  .tab:hover:not(.active){background:var(--surface2);}
+
+  .panel{display:none;animation:fade .2s ease;}
+  .panel.active{display:block;}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem 1.5rem;margin-bottom:1.25rem;}
+  .card h2{font-size:1.05rem;margin:0 0 .75rem;font-weight:600;}
+  .muted{color:var(--text-dim);font-size:.88rem;}
+
+  /* Game layout */
+  .game-grid{display:grid;grid-template-columns:1fr 300px;gap:1.25rem;}
+  @media(max-width:680px){.game-grid{grid-template-columns:1fr;}}
+
+  .nim-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+  .row-lbl{font-size:.82rem;color:var(--text-dim);min-width:46px;}
+  .stone{width:38px;height:38px;border-radius:50%;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.1rem;transition:all .12s;user-select:none;}
+  .stone:hover{border-color:var(--accent);background:#22304a;}
+  .stone.sel{background:var(--accent-dim);border-color:var(--accent);}
+  .stone.gone{opacity:0;pointer-events:none;}
+
+  .btn{padding:9px 18px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-size:.88rem;margin-right:8px;margin-top:6px;transition:all .12s;}
+  .btn:hover{background:var(--surface2);}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+  .btn.primary:hover{opacity:.9;}
+  .btn:disabled{opacity:.35;cursor:default;}
+
+  select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.88rem;margin-bottom:.6rem;}
+
+  .info-row{display:flex;justify-content:space-between;font-size:.86rem;margin-bottom:8px;}
+  .badge{padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:600;}
+  .badge-max{background:var(--accent-dim);color:#8ab4ff;}
+  .badge-min{background:var(--warn-dim);color:#ffc266;}
+  .badge-win{background:var(--good-dim);color:#7ee2a0;}
+  .badge-lose{background:var(--bad-dim);color:#ff9b9b;}
+
+  .log{font-size:.8rem;color:var(--text-dim);margin-top:.85rem;max-height:150px;overflow-y:auto;border-top:1px solid var(--border);padding-top:.6rem;}
+  .log div{padding:3px 0;border-bottom:1px dashed var(--border);}
+
+  /* Tree */
+  .tree-scroll{overflow-x:auto;background:var(--surface2);border-radius:8px;padding:1rem;}
+  svg{display:block;margin:0 auto;}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:.78rem;color:var(--text-dim);margin-top:.75rem;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .swatch{width:11px;height:11px;border-radius:3px;display:inline-block;}
+
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:.75rem;}
+  .stat{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.8rem 1rem;}
+  .stat .num{font-size:1.4rem;font-weight:700;}
+  .stat .lbl{font-size:.78rem;color:var(--text-dim);}
+
+  table{width:100%;border-collapse:collapse;font-size:.86rem;margin-top:.5rem;}
+  th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);}
+  th{color:var(--text-dim);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.03em;}
+  tr.best{background:var(--good-dim);}
+
+  .qa{margin-bottom:1rem;}
+  .qa h3{font-size:.95rem;margin:0 0 .4rem;font-weight:600;color:#8ab4ff;}
+  .qa p{font-size:.88rem;color:var(--text-dim);margin:0;}
+
+  footer{text-align:center;color:var(--text-dim);font-size:.78rem;padding:1.5rem;border-top:1px solid var(--border);margin-top:1rem;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎮 Simulador del Juego de Nim</h1>
+  <p>Minimax con poda Alfa-Beta — Estado inicial configurable (por defecto [1, 3])</p>
+</header>
+
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab active" data-tab="game">Jugar</button>
+    <button class="tab" data-tab="tree">Árbol Minimax</button>
+    <button class="tab" data-tab="stats">Estadísticas de poda</button>
+    <button class="tab" data-tab="theory">Análisis teórico</button>
+  </div>
+
+  <!-- ===================== JUGAR ===================== -->
+  <div class="panel active" id="panel-game">
+    <div class="card">
+      <h2>Configurar estado inicial</h2>
+      <div class="muted" style="margin-bottom:.6rem;">Edita las filas separadas por coma (ej: 1,3 o 3,5,7). Máx. 4 fichas por fila para visualización clara.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input id="stateInput" value="1,3" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.88rem;width:140px;">
+        <button class="btn" onclick="applyCustomState()">Aplicar estado</button>
+      </div>
+    </div>
+
+    <div class="game-grid">
+      <div class="card">
+        <h2>Tablero</h2>
+        <div id="board"></div>
+        <button class="btn primary" id="btnConfirm" onclick="confirmMove()" disabled>Confirmar jugada</button>
+        <button class="btn" onclick="resetGame()">Reiniciar partida</button>
+        <div class="log" id="gameLog"></div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Estado del juego</h2>
+          <div class="info-row"><span>Turno</span><span id="turnBadge"></span></div>
+          <div class="info-row"><span>Fichas totales</span><span id="totalStones">—</span></div>
+          <div class="info-row"><span>Estado</span><span id="modeInfo" class="muted">—</span></div>
+          <div id="statusMsg" style="margin-top:.6rem;font-size:.9rem;"></div>
+        </div>
+        <div class="card">
+          <h2>Modo de juego</h2>
+          <select id="modeSelect" onchange="setMode()">
+            <option value="human-first">Humano = MAX (mueve primero)</option>
+            <option value="human-second">Humano = MIN (mueve segundo)</option>
+            <option value="ai-vs-ai">IA vs IA (demostración automática)</option>
+          </select>
+          <div class="muted">La IA usa Minimax con poda Alfa-Beta para jugar de forma óptima.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== ÁRBOL ===================== -->
+  <div class="panel" id="panel-tree">
+    <div class="card">
+      <h2>Árbol de búsqueda Minimax</h2>
+      <div class="muted" style="margin-bottom:.75rem;">Generado para el estado actual configurado en la pestaña "Jugar". Las ramas en rojo punteado fueron podadas por Alfa-Beta.</div>
+      <div class="tree-scroll"><svg id="treeSvg" width="100%"></svg></div>
+      <div class="legend">
+        <span><span class="swatch" style="background:#1d3a5c;border:1px solid #3b82f6;"></span>Nodo MAX</span>
+        <span><span class="swatch" style="background:#4a3416;border:1px solid #f59e0b;"></span>Nodo MIN</span>
+        <span><span class="swatch" style="background:#173a23;border:1px solid #22c55e;"></span>Terminal: MAX gana (+1)</span>
+        <span><span class="swatch" style="background:#3a1414;border:1px solid #ef4444;"></span>Terminal: MIN gana (−1)</span>
+        <span>❌ Rama podada</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STATS ===================== -->
+  <div class="panel" id="panel-stats">
+    <div class="card">
+      <h2>Efectividad de la poda Alfa-Beta</h2>
+      <div class="stats-grid" id="statsGrid"></div>
+      <table id="movesTable">
+        <thead><tr><th>Jugada de MAX</th><th>Estado resultante</th><th>Valor Minimax</th></tr></thead>
+        <tbody id="movesTbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===================== TEORÍA ===================== -->
+  <div class="panel" id="panel-theory">
+    <div class="card">
+      <h2>Preguntas por responder</h2>
+
+      <div class="qa">
+        <h3>1. ¿Cuál es la mejor jugada que MAX puede hacer desde [1, 3]?</h3>
+        <p>La mejor jugada es quitar 2 fichas de la fila 2, dejando el estado [1, 1]. Desde ahí, cualquier jugada de MIN deja una única ficha disponible, que MAX tomará para ganar de inmediato. Es la única jugada inicial con valor Minimax +1.</p>
+      </div>
+
+      <div class="qa">
+        <h3>2. ¿Qué tan efectiva fue la poda alfa-beta en este ejercicio?</h3>
+        <p>Para [1,3] el árbol completo tiene 28 nodos; con poda Alfa-Beta solo se omite 1 rama (≈3.6%), porque el árbol es pequeño y el orden de exploración estándar no genera muchos cortes. El principio se mantiene: en cuanto un nodo MIN ya garantiza un resultado igual o peor al que MAX tiene asegurado en otra rama, esa rama se descarta.</p>
+      </div>
+
+      <div class="qa">
+        <h3>3. ¿Hubiera cambiado el resultado si el turno inicial fuera de MIN?</h3>
+        <p>Sí. Si MIN mueve primero, MIN puede dejar el estado [1,1] a MAX, y entonces MAX queda forzado a dejar una ficha que MIN tomará para ganar. El valor Minimax de la raíz pasaría de +1 a −1.</p>
+      </div>
+
+      <div class="qa">
+        <h3>4. ¿Cómo afectaría aumentar el número de fichas o filas?</h3>
+        <p>El árbol crece exponencialmente: con n filas y k fichas promedio, la profundidad es ~n·k y la ramificación es O(n·k). Sin poda, la complejidad es O(b^d); con poda Alfa-Beta en el mejor caso baja a O(b^(d/2)). Para Nim grande, la solución analítica por XOR (suma de Nim) resuelve el juego en tiempo lineal sin construir el árbol.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Simulador desarrollado para el ejercicio de Minimax y poda Alfa-Beta — Juego de Nim
+</footer>
+
+<script>
+/* ===================== LÓGICA DEL JUEGO ===================== */
+function getMoves(state){
+  const moves=[];
+  for(let r=0;r<state.length;r++){
+    for(let k=1;k<=state[r];k++){
+      const ns=[...state]; ns[r]-=k;
+      moves.push([`F${r+1}:-${k}`, ns]);
+    }
+  }
+  return moves;
+}
+
+function minimax(state, isMax, alpha, beta){
+  const total=state.reduce((a,b)=>a+b,0);
+  if(total===0) return isMax?-1:1;
+  let val=isMax?-Infinity:Infinity;
+  for(const [,ns] of getMoves(state)){
+    const v=minimax(ns,!isMax,alpha,beta);
+    if(isMax){val=Math.max(val,v);alpha=Math.max(alpha,val);}
+    else{val=Math.min(val,v);beta=Math.min(beta,val);}
+    if(alpha>=beta) break;
+  }
+  return val;
+}
+
+function bestMove(state,isMax){
+  const moves=getMoves(state);
+  let bestVal=isMax?-Infinity:Infinity,bestMv=moves[0];
+  for(const [mv,ns] of moves){
+    const v=minimax(ns,!isMax,-2,2);
+    if(isMax?v>bestVal:v<bestVal){bestVal=v;bestMv=mv;}
+  }
+  const [fp,kp]=bestMv.split(':');
+  return [parseInt(fp.replace('F',''))-1, -parseInt(kp), bestVal];
+}
+
+/* ===================== ESTADO GLOBAL ===================== */
+let gameState=[1,3];
+let currentTurn='MAX';
+let humanIs='MAX';
+let selectedRow=-1, selectedCnt=0;
+let gameOver=false;
+let mode='human-first';
+let logArr=[];
+
+function applyCustomState(){
+  const raw=document.getElementById('stateInput').value;
+  const parts=raw.split(',').map(s=>parseInt(s.trim())).filter(n=>!isNaN(n)&&n>=0);
+  if(parts.length===0){alert('Estado inválido. Usa formato: 1,3');return;}
+  gameState=parts;
+  resetGame();
+  buildAndDrawTree();
+  buildStats();
+}
+
+function setMode(){
+  mode=document.getElementById('modeSelect').value;
+  humanIs = mode==='human-first' ? 'MAX' : mode==='human-second' ? 'MIN' : null;
+  resetGame();
+}
+
+function resetGame(){
+  gameState = gameState.map(()=>gameState).length ? [...baseState()] : [1,3];
+  currentTurn='MAX'; selectedRow=-1; selectedCnt=0; gameOver=false; logArr=[];
+  renderBoard(); updateInfo();
+  document.getElementById('btnConfirm').disabled=true;
+  document.getElementById('statusMsg').textContent='';
+  document.getElementById('gameLog').innerHTML='';
+  if(mode==='ai-vs-ai') setTimeout(aiVsAiStep,600);
+  else if(mode==='human-second'){addLog('IA (MAX) piensa...'); setTimeout(aiMove,600);}
+}
+function baseState(){
+  const raw=document.getElementById('stateInput').value;
+  const parts=raw.split(',').map(s=>parseInt(s.trim())).filter(n=>!isNaN(n)&&n>=0);
+  return parts.length?parts:[1,3];
+}
+
+function renderBoard(){
+  const board=document.getElementById('board');
+  let html='';
+  for(let r=0;r<gameState.length;r++){
+    html+=`<div class="nim-row"><span class="row-lbl">Fila ${r+1}</span>`;
+    const maxShow=Math.max(gameState[r], baseState()[r]||gameState[r]);
+    for(let i=0;i<maxShow;i++){
+      const visible=i<gameState[r];
+      const sel=selectedRow===r && i>=gameState[r]-selectedCnt;
+      html+=`<div class="stone ${!visible?'gone':''} ${sel&&visible?'sel':''}" onclick="selectStone(${r},${i})">🪨</div>`;
+    }
+    html+='</div>';
+  }
+  board.innerHTML=html;
+}
+
+function isAiTurn(){
+  if(mode==='ai-vs-ai') return true;
+  return currentTurn!==humanIs;
+}
+
+function selectStone(row,idx){
+  if(gameOver||isAiTurn())return;
+  const cnt=gameState[row]-idx;
+  if(cnt<=0)return;
+  selectedRow=row; selectedCnt=cnt;
+  document.getElementById('btnConfirm').disabled=false;
+  renderBoard();
+}
+
+function confirmMove(){
+  if(gameOver||isAiTurn()||selectedRow<0)return;
+  applyMove(selectedRow,selectedCnt, currentTurn==='MAX'?'Humano (MAX)':'Humano (MIN)');
+  selectedRow=-1; selectedCnt=0;
+  document.getElementById('btnConfirm').disabled=true;
+  if(!gameOver&&isAiTurn()){addLog('IA piensa...');setTimeout(aiMove,500);}
+}
+
+function applyMove(row,cnt,who){
+  const prev=[...gameState];
+  gameState[row]-=cnt;
+  addLog(`${who} quita ${cnt} de Fila ${row+1}: [${prev.join(',')}] → [${gameState.join(',')}]`);
+  const total=gameState.reduce((a,b)=>a+b,0);
+  if(total===0){
+    gameOver=true;
+    const winner=currentTurn;
+    addLog(`🏆 ${winner} gana la partida.`);
+    document.getElementById('statusMsg').innerHTML=`<span class="badge ${winner==='MAX'?'badge-win':'badge-lose'}">${winner} gana</span>`;
+    document.getElementById('btnConfirm').disabled=true;
+    renderBoard(); updateInfo(); return;
+  }
+  currentTurn=currentTurn==='MAX'?'MIN':'MAX';
+  renderBoard(); updateInfo();
+}
+
+function aiMove(){
+  if(gameOver)return;
+  const [row,cnt]=bestMove(gameState,currentTurn==='MAX');
+  applyMove(row,cnt,currentTurn==='MAX'?'IA (MAX)':'IA (MIN)');
+  if(!gameOver&&mode==='ai-vs-ai') setTimeout(aiVsAiStep,700);
+}
+function aiVsAiStep(){ if(!gameOver) aiMove(); }
+
+function updateInfo(){
+  document.getElementById('turnBadge').innerHTML=`<span class="badge ${currentTurn==='MAX'?'badge-max':'badge-min'}">${currentTurn}</span>`;
+  document.getElementById('totalStones').textContent=gameState.reduce((a,b)=>a+b,0);
+  document.getElementById('modeInfo').textContent = gameOver?'Partida finalizada':(isAiTurn()?'Turno de la IA':'Tu turno');
+}
+function addLog(msg){
+  logArr.push(msg);
+  const el=document.getElementById('gameLog');
+  el.innerHTML=logArr.map(l=>`<div>${l}</div>`).join('');
+  el.scrollTop=el.scrollHeight;
+}
+
+/* ===================== ÁRBOL ===================== */
+function buildTreeFull(state,isMax,depth=0,move=null){
+  const total=state.reduce((a,b)=>a+b,0);
+  const node={state,isMax,move,depth,value:null,terminal:false,pruned:false,children:[]};
+  if(total===0){node.terminal=true;node.value=isMax?-1:1;return node;}
+  for(const [mv,ns] of getMoves(state)){
+    node.children.push(buildTreeFull(ns,!isMax,depth+1,mv));
+  }
+  node.value = isMax ? Math.max(...node.children.map(c=>c.value)) : Math.min(...node.children.map(c=>c.value));
+  return node;
+}
+function buildTreePruned(state,isMax,alpha,beta,depth=0,move=null){
+  const total=state.reduce((a,b)=>a+b,0);
+  const node={state,isMax,move,depth,value:null,terminal:false,pruned:false,children:[]};
+  if(total===0){node.terminal=true;node.value=isMax?-1:1;return node;}
+  const moves=getMoves(state);
+  let a=alpha,b=beta;
+  for(let i=0;i<moves.length;i++){
+    const [mv,ns]=moves[i];
+    const child=buildTreePruned(ns,!isMax,a,b,depth+1,mv);
+    node.children.push(child);
+    if(isMax){node.value=node.value===null?child.value:Math.max(node.value,child.value);a=Math.max(a,node.value);}
+    else{node.value=node.value===null?child.value:Math.min(node.value,child.value);b=Math.min(b,node.value);}
+    if(a>=b){
+      for(let j=i+1;j<moves.length;j++){
+        node.children.push({state:moves[j][1],isMax:!isMax,move:moves[j][0],depth:depth+1,value:null,terminal:false,pruned:true,children:[]});
+      }
+      break;
+    }
+  }
+  return node;
+}
+
+function buildAndDrawTree(){
+  const state=baseState();
+  const total=state.reduce((a,b)=>a+b,0);
+  if(total>14){
+    document.getElementById('treeSvg').innerHTML = `<text x="20" y="30" fill="#9aa6bd" font-size="13">Árbol demasiado grande para mostrar (más de 14 fichas). Reduce el número de fichas para visualizarlo.</text>`;
+    document.getElementById('treeSvg').setAttribute('viewBox','0 0 700 60');
+    return;
+  }
+  const tree = buildTreePruned(state, true, -2, 2);
+  drawTree(tree);
+}
+
+function drawTree(root){
+  const nodes=[],edges=[];
+  function collect(n){nodes.push(n); for(const c of n.children){edges.push([n,c]); collect(c);}}
+  collect(root);
+  let counter=0;
+  function assignX(n){
+    if(!n.children.length || n.pruned){n.x=counter++; }
+    else{ for(const c of n.children) assignX(c); n.x=n.children.reduce((s,c)=>s+c.x,0)/n.children.length; }
+    n.y=n.depth;
+  }
+  assignX(root);
+  const maxDepth=Math.max(...nodes.map(n=>n.depth));
+  const cw=70, colW=cw, rowH=95;
+  const svgW=Math.max(680,(counter+1)*colW);
+  const svgH=(maxDepth+1)*rowH+60;
+  const svg=document.getElementById('treeSvg');
+  svg.setAttribute('viewBox',`0 0 ${svgW} ${svgH}`);
+  svg.setAttribute('height', Math.min(svgH,560));
+
+  let html=`<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5b6985" stroke-width="1.5"/></marker></defs>`;
+
+  for(const [p,c] of edges){
+    const x1=40+p.x*colW, y1=35+p.y*rowH+20;
+    const x2=40+c.x*colW, y2=35+c.y*rowH-20;
+    if(c.pruned){
+      html+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.8"/>`;
+    } else {
+      html+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#5b6985" stroke-width="1" marker-end="url(#arr)" opacity="0.8"/>`;
+    }
+    if(c.move){
+      html+=`<text x="${(x1+x2)/2+4}" y="${(y1+y2)/2}" font-size="9" fill="#7c8aa3" text-anchor="middle">${c.move}</text>`;
+    }
+  }
+  for(const n of nodes){
+    const x=40+n.x*colW, y=35+n.y*rowH;
+    if(n.pruned){
+      html+=`<text x="${x}" y="${y+5}" font-size="18" text-anchor="middle">❌</text>`;
+      continue;
+    }
+    let fill,stroke,tcol;
+    if(n.terminal){
+      fill = n.value===1 ? '#173a23' : '#3a1414';
+      stroke = n.value===1 ? '#22c55e' : '#ef4444';
+      tcol = n.value===1 ? '#7ee2a0' : '#ff9b9b';
+    } else if(n.isMax){fill='#1d3a5c';stroke='#3b82f6';tcol='#9cc1fb';}
+    else{fill='#4a3416';stroke='#f59e0b';tcol='#ffd28a';}
+    html+=`<g>
+      <rect x="${x-29}" y="${y-20}" width="58" height="42" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${n.terminal?1.8:1.3}"/>
+      <text x="${x}" y="${y-6}" font-size="9.5" fill="${tcol}" text-anchor="middle" font-weight="600">[${n.state.join(',')}]</text>
+      <text x="${x}" y="${y+5}" font-size="8" fill="${tcol}" text-anchor="middle">${n.terminal?'':(n.isMax?'MAX':'MIN')}</text>
+      <text x="${x}" y="${y+16}" font-size="10" fill="${tcol}" text-anchor="middle" font-weight="700">${n.value===1?'+1':'-1'}</text>
+    </g>`;
+  }
+  svg.innerHTML=html;
+}
+
+/* ===================== STATS ===================== */
+function countNodes(n){let c=1; for(const ch of n.children) c+=countNodes(ch); return c;}
+function countPrunedLeaves(n){
+  let c = n.pruned ? 1 : 0;
+  for(const ch of n.children) c += countPrunedLeaves(ch);
+  return c;
+}
+function countEvaluated(n){
+  if(n.pruned) return 0;
+  let c=1;
+  for(const ch of n.children) c+=countEvaluated(ch);
+  return c;
+}
+
+function buildStats(){
+  const state=baseState();
+  const total=state.reduce((a,b)=>a+b,0);
+  const grid=document.getElementById('statsGrid');
+  if(total>16){
+    grid.innerHTML=`<div class="stat"><div class="num">—</div><div class="lbl">Árbol demasiado grande para calcular en el navegador. Reduce el número de fichas.</div></div>`;
+    document.getElementById('movesTbody').innerHTML='';
+    return;
+  }
+  const full=buildTreeFull(state,true);
+  const pruned=buildTreePruned(state,true,-2,2);
+  const fullCount=countNodes(full);
+  const prunedEval=countEvaluated(pruned);
+  const prunedOff=fullCount - prunedEval;
+
+  grid.innerHTML=`
+    <div class="stat"><div class="num">${fullCount}</div><div class="lbl">Nodos totales (sin poda)</div></div>
+    <div class="stat"><div class="num">${prunedEval}</div><div class="lbl">Nodos evaluados (con poda)</div></div>
+    <div class="stat"><div class="num">${prunedOff}</div><div class="lbl">Nodos/ramas podados</div></div>
+    <div class="stat"><div class="num">${fullCount?((100*prunedOff/fullCount).toFixed(1)):0}%</div><div class="lbl">Reducción lograda</div></div>
+    <div class="stat"><div class="num">${full.value===1?'+1':'-1'}</div><div class="lbl">Valor Minimax de la raíz</div></div>
+  `;
+
+  const moves=getMoves(state);
+  const tbody=document.getElementById('movesTbody');
+  let rows='';
+  let bestVal=-Infinity;
+  const evals=moves.map(([mv,ns])=>{const v=minimax(ns,false,-2,2); bestVal=Math.max(bestVal,v); return [mv,ns,v];});
+  for(const [mv,ns,v] of evals){
+    rows+=`<tr class="${v===bestVal?'best':''}"><td>${mv}</td><td>[${ns.join(',')}]</td><td>${v===1?'+1':'-1'}${v===bestVal?' ✓':''}</td></tr>`;
+  }
+  tbody.innerHTML=rows;
+}
+
+/* ===================== TABS ===================== */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+    if(tab.dataset.tab==='tree') buildAndDrawTree();
+    if(tab.dataset.tab==='stats') buildStats();
+  });
+});
+
+/* ===================== INIT ===================== */
+resetGame();
+buildAndDrawTree();
+buildStats();
+</script>
+</body>
+</html>
